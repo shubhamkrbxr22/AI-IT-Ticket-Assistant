@@ -41,6 +41,7 @@ Project repository for the HCL Hackathon.
 HCL_hackthon/
 ├── data/
 │   └── tickets_all.csv       # 1,000 historical tickets (synthetic)
+├── docs/                     # work plans for the team
 ├── src/
 │   ├── data.py               # load tickets, drop restricted ones, allowed labels
 │   ├── embeddings.py         # OpenAI embeddings, with a local cache
@@ -67,7 +68,9 @@ HCL_hackthon/
 Each file in `src/` can be run by itself to see it work, for example
 `python -m src.search`.
 
-Still being built: `pipeline.py` and `ui/app.py`.
+Still being built: `ui/app.py`.
+
+To analyse a few sample tickets end to end, run `python -m src.pipeline`.
 
 ## Team
 

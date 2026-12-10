@@ -8,6 +8,7 @@ The best five are kept.
 Run from the project root to try it:  python -m src.reranker
 """
 from src.llm import ask_json
+from src.masking import mask
 
 KEEP_TOP = 5  # how many candidates continue to the evidence gate
 
@@ -41,7 +42,7 @@ def describe(candidate: dict) -> str:
     root_cause = candidate["root_cause"] or "not known yet (ticket is still open)"
     return (f"- ticket_id: {candidate['ticket_id']}\n"
             f"  title: {candidate['title']}\n"
-            f"  description: {candidate['description']}\n"
+            f"  description: {mask(candidate['description'])}\n"
             f"  root cause: {root_cause}")
 
 
@@ -51,7 +52,7 @@ def rerank(text: str, candidates: list[dict]) -> list[dict]:
     if not candidates:
         return []
 
-    prompt = PROMPT.format(ticket=text,
+    prompt = PROMPT.format(ticket=mask(text),
                            candidates="\n".join(describe(c) for c in candidates))
     reply = ask_json(prompt)
 

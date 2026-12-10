@@ -19,3 +19,6 @@ data/ticket_vectors.npy
 
 # Local SQLite database (audit records, feedback)
 data/*.db
+
+# PDF copies of the plans (the Markdown files are the source)
+docs/*.pdf

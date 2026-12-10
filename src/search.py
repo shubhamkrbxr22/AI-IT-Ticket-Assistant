@@ -14,6 +14,7 @@ from rank_bm25 import BM25Okapi
 
 from src.data import indexable, load_tickets
 from src.embeddings import embed, embed_tickets
+from src.masking import mask
 
 RRF_K = 60          # constant used by reciprocal rank fusion
 VECTOR_WEIGHT = 2   # embeddings count twice as much as keywords (see scripts/eval_retrieval.py)
@@ -36,8 +37,9 @@ def tokenize(text: str) -> list[str]:
 
 def ticket_text(ticket: dict) -> str:
     """Take a ticket.
-    Returns the text we search on: title plus description."""
-    return ticket["title"] + " " + ticket["description"]
+    Returns the text we search on: title plus description, with personal data masked
+    (this text is sent to the embedding API)."""
+    return mask(ticket["title"] + " " + ticket["description"])
 
 
 def build_index() -> dict:
@@ -93,6 +95,7 @@ def search(text: str, filters: dict | None = None, k: int = DEFAULT_TOP_K,
     method is "hybrid", "bm25" or "vector" (used to compare the three).
     query_vector skips the embedding call when the vector is already known (evaluation).
     """
+    text = mask(text)  # nothing personal leaves the system
     index = get_index()
     tickets = index["tickets"]
     filters = filters or {}

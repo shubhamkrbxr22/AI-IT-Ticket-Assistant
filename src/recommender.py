@@ -10,6 +10,7 @@ Run from the project root to try it:  python -m src.recommender
 """
 from src.gate import strong_matches
 from src.llm import ask_json
+from src.masking import mask
 
 CLARIFYING_QUESTION = ("Which application or device is affected, what exactly happens "
                        "(any error message), and when did it start?")
@@ -76,7 +77,7 @@ def recommend(text: str, outcome: str, candidates: list[dict]) -> dict:
         return empty
 
     strong = {ticket["ticket_id"]: ticket for ticket in strong_matches(candidates)}
-    prompt = PROMPT.format(ticket=text,
+    prompt = PROMPT.format(ticket=mask(text),
                            evidence="\n".join(describe(t) for t in strong.values()))
     reply = ask_json(prompt)
 
