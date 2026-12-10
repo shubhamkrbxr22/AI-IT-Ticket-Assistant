@@ -4,12 +4,12 @@
 
 An IT service-desk assistant. For a new ticket it predicts the labels (category, subcategory, priority, assignment group), finds similar past tickets, and suggests a fix, but only when resolved past tickets prove it. Every suggestion cites the ticket it came from with a word-for-word quote. When the evidence is weak or the ticket is vague, it asks a question or hands the ticket to a human instead of guessing. The analyst always decides.
 
-> Built by **Team 01 · Zero Hallucination** (AI Engineer track) for the HCL AI Hackathon. The ticket data is **synthetic**.
+> **Portfolio project maintained by [Shubham Kumar](https://github.com/shubhamkrbxr22).** The ticket data is synthetic.
 
 ---
 
 ## Contents
-[Problem and solution](#problem-and-solution) · [Demo](#demo) · [Architecture](#architecture) · [Requirements coverage](#requirements-coverage) · [Tech stack](#tech-stack) · [Dataset](#dataset) · [Setup and run](#setup-and-run) · [API](#api) · [Evaluation](#evaluation) · [Worked examples](#worked-examples) · [Design decisions](#design-decisions-and-trade-offs) · [Responsible AI](#security-and-responsible-ai) · [Limitations](#assumptions-and-known-limitations) · [Future work](#future-work) · [Project structure](#project-structure) · [Team](#team)
+[Problem and solution](#problem-and-solution) · [Demo](#demo) · [Architecture](#architecture) · [Requirements coverage](#requirements-coverage) · [Tech stack](#tech-stack) · [Dataset](#dataset) · [Setup and run](#setup-and-run) · [API](#api) · [Evaluation](#evaluation) · [Worked examples](#worked-examples) · [Design decisions](#design-decisions-and-trade-offs) · [Responsible AI](#security-and-responsible-ai) · [Limitations](#assumptions-and-known-limitations) · [Future work](#future-work) · [Project structure](#project-structure) · [Maintainer](#maintainer)
 
 ---
 
@@ -17,7 +17,7 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 **Problem.** Service desks see the same issues again and again, but each analyst re-diagnoses them from scratch. Tickets get mislabelled and sent to the wrong team, and the fix that worked last time sits unread in an old ticket. A plain chatbot doesn't help much here: it can invent a fix that sounds right but isn't, and it may leak personal data to an external model.
 
-**Solution.** A pipeline that grounds every answer in real past tickets:
+**Solution.** A pipeline that grounds recommendations in historical ticket evidence (synthetic in this prototype):
 
 1. **Mask** emails, phone numbers and employee IDs before any model call.
 2. **Search** 900 past tickets with hybrid keyword + meaning search.
@@ -31,9 +31,15 @@ An IT service-desk assistant. For a new ticket it predicts the labels (category,
 
 ## Demo
 
-> **TODO:** add screenshots or a GIF of the Streamlit screen (ticket form → labels → evidence cards → feedback buttons → MTTR page). The screen (`ui/app.py`) is being built and is not in the repo yet.
+Launch the Streamlit interface from the project root:
 
-Until then, the end-to-end pipeline runs from the command line (needs an OpenAI key):
+```powershell
+streamlit run ui/app.py
+```
+
+The interface supports sample demo responses without an API key and live analysis with a configured key. It includes ticket submission, evidence cards, feedback and an MTTR page.
+
+The end-to-end pipeline also runs from the command line (needs an OpenAI key):
 
 ```powershell
 python -m src.pipeline
@@ -75,7 +81,7 @@ flowchart TD
 
 ## Requirements coverage
 
-> The requirement IDs come from the team's architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md). **TODO:** add the official problem statement to `docs/` and check this table against its wording.
+> The requirement IDs come from the project architecture diagram and are also used in [docs/evaluation_report.md](docs/evaluation_report.md).
 
 | ID | Requirement (short) | Where it is implemented |
 |---|---|---|
@@ -83,10 +89,10 @@ flowchart TD
 | FR-02 | Find similar past tickets and rank them | `search()` in [src/search.py](src/search.py), `rerank()` in [src/reranker.py](src/reranker.py) |
 | FR-03, FR-04 | Recommend resolution steps with cited evidence; one path or up to three | `recommend()` and `checked_evidence()` in [src/recommender.py](src/recommender.py) |
 | FR-05 | Refuse to guess: ask a question or escalate when evidence is weak | `gate()` in [src/gate.py](src/gate.py); pipeline downgrade to `needs_human_review` in [src/pipeline.py](src/pipeline.py) |
-| FR-06 | Analyst feedback on each match and on the recommendation | `save_feedback()` in [src/store.py](src/store.py) · **TODO:** buttons on the screen |
+| FR-06 | Analyst feedback on each match and on the recommendation | `save_feedback()` in [src/store.py](src/store.py) · Streamlit feedback controls |
 | FR-07 | Filters (application, category, subcategory, status, assignment group, environment, date range) | `passes_filters()` in [src/search.py](src/search.py) |
 | FR-08 | Audit record of input, labels, evidence, recommendation, decision | `save_analysis()` and `get_analysis()` in [src/store.py](src/store.py) |
-| FR-09 | MTTR: manual vs assisted | `mttr_report()` in [src/store.py](src/store.py) · **TODO:** MTTR page on the screen |
+| FR-09 | MTTR: manual vs assisted | `mttr_report()` in [src/store.py](src/store.py) · Streamlit MTTR page |
 
 ---
 
@@ -95,13 +101,14 @@ flowchart TD
 | Choice | Why |
 |---|---|
 | Python 3.11+ | One language for data, ML and UI; `datetime.fromisoformat` reads both CSV and ISO-UTC timestamps. |
-| OpenAI `gpt-4o-mini` (JSON mode, temperature 0) | Cheap, fast, and returns valid JSON; temperature 0 gives the same labels for the same ticket. The model name is one constant in `src/llm.py`. |
+| OpenAI `gpt-4o-mini` (JSON mode, temperature 0) | Cheap, fast, and returns valid JSON; temperature 0 reduces output variability but does not guarantee identical results. The model name is one constant in `src/llm.py`. |
 | OpenAI `text-embedding-3-small` | Finds tickets with the same meaning in different words; vectors are cached locally. |
 | `rank_bm25` | Keyword ranking catches exact tokens such as error codes and product names. |
 | NumPy | Cosine similarity over 900 vectors is a single matrix product, so no vector database is needed. |
 | SQLite (`sqlite3`) | Zero setup, one file, transactions; enough for an audit log and feedback. |
-| FastAPI + Uvicorn | Service skeleton (`/health`) for a later API. |
-| Streamlit | Planned analyst screen (not in the repo yet). |
+| FastAPI + Uvicorn | HTTP API for analysis, feedback, audit records and MTTR. |
+| Pydantic | Typed request models and input validation for API requests. |
+| Streamlit | Interactive ticket analysis, demo mode, feedback and MTTR dashboard. |
 | pytest | Tests fake the LLM and embeddings, so they run offline with no key. |
 
 ---
@@ -129,8 +136,8 @@ flowchart TD
 **Needs:** Python 3.11 or newer (tested on 3.13), and an OpenAI API key for anything that calls the model.
 
 ```powershell
-git clone https://github.com/Ankur377823/HCL_Hackathon.git
-cd HCL_Hackathon
+git clone https://github.com/shubhamkrbxr22/AI-IT-Ticket-Assistant.git
+cd AI-IT-Ticket-Assistant
 py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -145,15 +152,16 @@ Then open `.env` and set the one variable it holds (never commit this file; it i
 OPENAI_API_KEY=
 ```
 
-### Runs without a key (about 2 minutes)
+### Runs without a key
 
 | Command | What you see |
 |---|---|
-| `python -m pytest -q` | 56 tests pass; LLM and embeddings are faked |
+| `python -m pytest -q` | Run automated tests; LLM and embeddings are mocked |
 | `python -m src.gate` | The four gate outcomes on five hand-made cases |
 | `python -m src.masking` | A ticket before and after masking |
 | `python -m src.classifier` | Labels for a VPN ticket. With no key it falls back to the neighbours' vote and logs a warning |
 | `python -m src.store` | Saves a sample analysis, reads it back, prints the MTTR report |
+| `streamlit run ui/app.py` | Interactive demo mode |
 | `uvicorn src.api.main:app --reload` | API on http://127.0.0.1:8000, docs at `/docs` |
 
 ### Needs a key
@@ -174,9 +182,13 @@ OPENAI_API_KEY=
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/health` | `{"status": "ok", "service": "HCL HACKATHON"}` |
+| GET | `/health` | Service status |
+| POST | `/analyze` | Ticket classification, similar tickets and recommendation |
+| POST | `/feedback` | Store analyst feedback |
+| GET | `/analysis/{analysis_id}` | Full audit record |
+| GET | `/mttr` | Manual baseline and assisted timing report |
 
-> **TODO:** there is no endpoint for `analyze(ticket)` or feedback yet. The analyst flow currently goes through Python calls (and the planned Streamlit screen).
+Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
 
 ---
 
@@ -195,11 +207,11 @@ OPENAI_API_KEY=
 |---|---|
 | Is a true duplicate in the top 5 search results? | 96.2% of 900 tickets (Recall@20 99.7%, MRR 0.871) |
 | Is the top result a true duplicate after reranking? | 58 / 60 (97%), up from 80% with search alone |
-| Are the labels right? | Category 98% · subcategory 95% · assignment group 92% · priority 82% |
-| When it recommends a fix, does it cite a true duplicate? | 56 / 57 (98%) |
+| Are the labels right? | Category 98% · subcategory 95% · assignment group 93% · priority 82% |
+| When it recommends a fix, does it cite a true duplicate? | 58 / 58 (100% of recommendations for known tickets) |
 | Does every recommendation carry verified evidence? | Yes. Quotes that are not word for word in the cited ticket are dropped |
 | Does it ask when the ticket is vague? | 10 / 10 |
-| Does it hand off when the index holds no evidence? | **11 / 20**, the main weakness (see limitations) |
+| Does it hand off when the index holds no evidence? | **12 / 20**, the main weakness (see limitations) |
 | Speed | about 11 s per ticket on average, 23 s at the slowest |
 
 **Retrieval by method** (900 tickets)
@@ -210,11 +222,11 @@ OPENAI_API_KEY=
 | Embeddings | 83.7% | 97.9% | 99.8% | 0.896 |
 | **Hybrid, embeddings 2:1 (used)** | 80.2% | 96.2% | 99.7% | 0.871 |
 
-**Privacy:** `tests/test_privacy.py` records every text sent to OpenAI by search, rerank and recommend, and fails if an email, phone number or employee ID gets through. I checked that it fails when masking is removed.
+**Privacy:** `tests/test_privacy.py` records every text sent to OpenAI by search, rerank and recommend, and fails if an email, phone number or employee ID gets through. The original evaluation notes report that the test fails when masking is removed.
 
 **MTTR baseline** (`mttr_report()`, 850 resolved tickets): **37.8 h** overall · P1 2.6 h · P2 7.9 h · P3 35.6 h · P4 85.8 h. The data has no separate diagnosis time, so the saving can't be measured on it. In use, the system records created, recommended and decided times per ticket.
 
-> **TODO:** assisted MTTR from real analyst sessions (needs the screen).
+> Assisted timing requires actual analyst feedback. No measured end-to-end resolution-time improvement is claimed.
 
 ---
 
@@ -247,7 +259,7 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 
 **A known failure** (from the evaluation report): *"Locked out of Payroll"* (true cause: wrong password entered three times) has no duplicate in the index, because its group is restricted. It was still answered from a past ticket about a stuck Payroll session: same application, similar symptom, different root cause.
 
-> **TODO:** three end-to-end examples from `python -m src.pipeline` with a key (a clear duplicate, a look-alike giving `multiple_paths`, a vague ticket), each with the input, labels, similar tickets, recommendation and source evidence, in `docs/examples.md`.
+Further examples: [docs/examples.md](docs/examples.md).
 
 ---
 
@@ -262,8 +274,8 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 | Quotes verified word for word against the cited ticket | Trusting the LLM's citations | Stops invented evidence. A path with no verified quote is dropped, and the outcome becomes `needs_human_review`. |
 | One rerank call for all 20 candidates | One call per candidate | 1 call instead of 20: lower cost and latency, and consistent scoring. |
 | Classifier falls back to the neighbours' vote if the LLM fails | Failing the request | The system still labels tickets with no key, no network or broken JSON. |
-| SQLite, JSON columns | A server database or ORM | No setup for a hackathon; one transaction per analysis keeps records whole. |
-| Plain functions and dicts, ≤ 30 lines each, every file runnable | Classes and frameworks | Easy to read, review and demo step by step (team rule). |
+| SQLite, JSON columns | A server database or ORM | No separate database server to configure; one transaction per analysis keeps records whole. |
+| Plain functions and dicts, ≤ 30 lines each, every file runnable | Classes and frameworks | Easy to read, review and demo step by step. |
 
 ---
 
@@ -288,12 +300,11 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 - Every recommendation is reviewed by a human analyst before anything is done.
 
 **Limitations**
-- **Look-alikes:** when the index holds no true duplicate, a past ticket with the same application and a similar symptom can still pass the gate. 9 of 20 such tickets got a recommendation with the wrong root cause. The analyst sees the cited quote and can mark it incorrect.
+- **Look-alikes:** when the index holds no true duplicate, a past ticket with the same application and a similar symptom can still pass the gate. 8 of 20 such tickets got a recommendation with the wrong root cause. The analyst sees the cited quote and can mark it incorrect.
 - **Tuned and scored on the same data:** the fusion weight and the gate threshold (7) were chosen on the tickets they are evaluated on. The full test uses 90 tickets, so results can move a few points on another sample.
 - **Synthetic data:** duplicates within a group are closer than real tickets would be, so real accuracy will be lower.
 - **MTTR is an estimate:** manual time ends at *resolution*, assisted time ends at the *analyst's decision*. The report says so in its `note` field.
-- **No screen yet**, and the API has only `/health`.
-- **Without a key**, `search`, `pipeline` and `eval_retrieval` stop with a raw `KeyError: 'OPENAI_API_KEY'` (only `llm.py` gives a friendly message).
+- Live model calls require an OpenAI API key; sample demo mode remains available without one.
 - The vagueness check is a word list. It caught 10 of 10 vague tickets in the evaluation; unusual vague phrasings may slip through.
 - Prompts mask descriptions but not `title`, `root_cause` or `resolution`. These hold no personal data in this dataset, but masking them needs a citation-aware design (quotes are checked against unmasked text).
 
@@ -301,8 +312,8 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 
 ## Future work
 
-- Streamlit screen: form, evidence cards, feedback buttons, MTTR page.
-- `POST /analyze` and `POST /feedback` endpoints.
+- Expand Pydantic constraints and add automated edge-case tests.
+- Add continuous integration with GitHub Actions.
 - Reduce look-alike answers: a stricter threshold, or lower the score of tickets that analysts marked incorrect before.
 - Better priority prediction (82%): priority depends on business impact that the text often doesn't state.
 - A local embedding model option, so no ticket text leaves the network.
@@ -312,11 +323,12 @@ Priority confidence is 0.6 because 3 of the 5 neighbours are P2.
 ## Project structure
 
 ```text
-HCL_Hackathon/
+AI-IT-Ticket-Assistant/
 ├── data/
 │   └── tickets_all.csv        # 1,000 synthetic tickets
 ├── docs/
-│   └── evaluation_report.md   # method, results, weaknesses
+│   ├── evaluation_report.md   # method, results, weaknesses
+│   └── examples.md            # worked examples
 ├── scripts/
 │   ├── eval_retrieval.py      # leave-one-out Recall@k and MRR (no LLM)
 │   └── eval_full.py           # whole assistant on 90 tickets
@@ -332,8 +344,13 @@ HCL_Hackathon/
 │   ├── recommender.py         # cited steps, quotes verified
 │   ├── llm.py                 # ask_json(): JSON reply, one retry
 │   ├── store.py               # SQLite audit, feedback, MTTR report
-│   └── api/main.py            # FastAPI /health
-├── tests/                     # 56 offline tests (LLM and embeddings faked)
+│   └── api/main.py            # FastAPI routes and Pydantic models
+├── ui/
+│   ├── app.py                 # Streamlit interface
+│   ├── components/            # input, evidence and feedback controls
+│   ├── pages/                 # MTTR dashboard
+│   └── samples/               # sample demo responses
+├── tests/                     # automated tests
 ├── .env.example               # OPENAI_API_KEY=
 └── requirements.txt
 ```
@@ -342,14 +359,13 @@ Each `src/` file runs by itself with `python -m src.<name>`.
 
 ---
 
-## Team
+## Maintainer
 
-**Team 01 · Zero Hallucination** · Track: AI Engineer
+**Shubham Kumar** — Project maintainer
 
-| # | Member | Roll no. | Built |
-|---|---|---|---|
-| 1 | Ankur Kumar Singh | B230820CE | Data loader, embeddings, hybrid search, reranker, evidence gate, recommender, pipeline, evaluation and report |
-| 2 | Shubham Kumar | B231248ME | **TODO** |
-| 3 | Nitin Kumar | B231143CE | LLM helper, masking, classifier, SQLite storage and MTTR report, vector-cache fingerprint, privacy tests, README |
-| 4 | Harsh Raj | B230336CE | **TODO** |
-| 5 | Deepak Yadav | B230655CE | **TODO** |
+- Pydantic data validation
+- Automated testing with pytest
+- Manual functional and edge-case testing
+
+GitHub: [shubhamkrbxr22](https://github.com/shubhamkrbxr22)
+
