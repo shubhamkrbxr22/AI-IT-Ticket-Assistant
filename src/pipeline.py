@@ -23,10 +23,11 @@ def now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def analyze(ticket: dict, save: bool = True) -> dict:
+def analyze(ticket: dict, save: bool = True, exclude_id: str | None = None) -> dict:
     """Take a new ticket: {"title": ..., "description": ..., "filters": {...}}.
     Returns the full result: labels, similar tickets, outcome and recommendation.
-    save=False skips the audit record (used by the evaluation)."""
+    save=False skips the audit record, and exclude_id leaves one past ticket out
+    of the search; both are only used by the evaluation."""
     created_at = now()
     filters = ticket.get("filters") or {}
 
@@ -36,7 +37,7 @@ def analyze(ticket: dict, save: bool = True) -> dict:
     text = (title + " " + description).strip()
 
     # 2. Find the 20 most similar past tickets.
-    found = search(text, filters)
+    found = search(text, filters, exclude_id=exclude_id)
 
     # 3. Label the ticket, using the five nearest tickets.
     classification = classify(text, found)

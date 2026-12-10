@@ -3,6 +3,7 @@
 The API key is read from the .env file (OPENAI_API_KEY).
 Run from the project root to check it:  python -m src.embeddings
 """
+import hashlib
 import os
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from openai import OpenAI
 EMBEDDING_MODEL = "text-embedding-3-small"
 BATCH_SIZE = 200  # how many texts to send in one request
 CACHE_FILE = Path(__file__).resolve().parent.parent / "data" / "ticket_vectors.npy"
+FINGERPRINT_FILE = CACHE_FILE.with_suffix(".sha256")  # says which texts the cache was built from
 
 load_dotenv()
 _client = None  # created on first use
@@ -38,15 +40,23 @@ def embed(texts: list[str]) -> np.ndarray:
     return array / np.linalg.norm(array, axis=1, keepdims=True)
 
 
+def fingerprint(texts: list[str]) -> str:
+    """Take the texts to embed.
+    Returns a short hash of the model name and every text, which changes when any text changes."""
+    content = EMBEDDING_MODEL + "\n" + "\n".join(texts)
+    return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
 def embed_tickets(texts: list[str]) -> np.ndarray:
     """Take the text of every searchable ticket.
-    Returns their vectors, read from the cache file when it matches, else freshly made."""
-    if CACHE_FILE.exists():
-        cached = np.load(CACHE_FILE)
-        if len(cached) == len(texts):
-            return cached
+    Returns their vectors: from the cache when it was built from exactly these texts, else freshly made."""
+    expected = fingerprint(texts)
+    if CACHE_FILE.exists() and FINGERPRINT_FILE.exists():
+        if FINGERPRINT_FILE.read_text(encoding="utf-8").strip() == expected:
+            return np.load(CACHE_FILE)
     vectors = embed(texts)
     np.save(CACHE_FILE, vectors)
+    FINGERPRINT_FILE.write_text(expected, encoding="utf-8")
     return vectors
 
 
